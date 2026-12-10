@@ -383,6 +383,29 @@ export class AiProviderService {
         return activeProvider;
     }
 
+    /**
+     * Discover models for a provider that is not saved yet, using the
+     * credentials typed in the "add provider" form. Nothing is persisted.
+     */
+    static async discoverModels(input: { name: string; baseUrl: string; apiKey: string; refresh?: boolean }) {
+        await this.assertSafeBaseUrl(input.baseUrl);
+
+        const providerKey = input.name.trim().toLowerCase().replace(/[^a-z0-9-]/g, '-') || 'custom';
+
+        const result = await AdminProviderService.getProviderModels(providerKey, input.refresh ?? false, {
+            baseUrl: input.baseUrl,
+            apiKey: input.apiKey,
+        });
+
+        if (!result.success) {
+            throw ApiError.internal('Failed to fetch provider models', {
+                reason: result.error || 'Unknown error',
+            });
+        }
+
+        return result;
+    }
+
     static async getProviderModels(provider: string, refresh = false) {
         const supportedProviders = ['openai', 'anthropic', 'gemini'];
         const normalizedProvider = provider.toLowerCase();

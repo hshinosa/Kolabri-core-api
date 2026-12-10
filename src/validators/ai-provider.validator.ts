@@ -87,6 +87,16 @@ export const updateAiProviderSchema = z
     message: "At least one field must be provided",
   });
 
+export const discoverAiProviderModelsSchema = z.object({
+  name: z.string().trim().min(1).max(50),
+  // Same SSRF literal guard as create/update; DNS half runs in the service.
+  baseUrl: baseUrlSchema.refine((value) => value !== undefined, {
+    message: "Base URL is required",
+  }),
+  apiKey: apiKeySchema,
+  refresh: z.boolean().optional().default(false),
+});
+
 export const testAiProviderConnectionSchema = z.object({
   testPrompt: z
     .string()

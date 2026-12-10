@@ -127,6 +127,16 @@ export class AiProviderController {
         }
     }
 
+    static async discoverModels(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+        try {
+            const result = await AiProviderService.discoverModels(req.body);
+
+            res.json({ data: result });
+        } catch (error) {
+            next(error);
+        }
+    }
+
     static async getModels(req: AuthenticatedRequest, res: Response, next: NextFunction) {
         try {
             const result = await AiProviderService.getProviderModels(

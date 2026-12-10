@@ -26,6 +26,7 @@ const {
   },
   adminProviderTestMock: {
     testProvider: vi.fn(),
+    getProviderModels: vi.fn(),
   },
   auditLogServiceMock: {
     logAction: vi.fn(),
@@ -354,6 +355,48 @@ describe("AiProviderService", () => {
     ).rejects.toMatchObject({
       statusCode: 400,
       message: "One or more providers were not found",
+    });
+  });
+
+  describe("discoverModels", () => {
+    it("fetches models with credentials typed in the form, without touching the DB", async () => {
+      adminProviderTestMock.getProviderModels.mockResolvedValue({
+        success: true,
+        models: [{ id: "deepseek-chat", name: "deepseek-chat" }],
+        cached: false,
+      });
+
+      const result = await AiProviderService.discoverModels({
+        name: "Deepseek",
+        baseUrl: "https://api.deepseek.com/v1",
+        apiKey: "sk-1234567890",
+        refresh: true,
+      });
+
+      expect(urlGuardMock.checkBaseUrlSafety).toHaveBeenCalledWith("https://api.deepseek.com/v1");
+      expect(prismaMock.aiProvider.findUnique).not.toHaveBeenCalled();
+      expect(adminProviderTestMock.getProviderModels).toHaveBeenCalledWith("deepseek", true, {
+        baseUrl: "https://api.deepseek.com/v1",
+        apiKey: "sk-1234567890",
+      });
+      expect(result.models).toHaveLength(1);
+    });
+
+    it("rejects an unsafe base URL before any outbound request", async () => {
+      urlGuardMock.checkBaseUrlSafety.mockResolvedValue("Base URL resolves to a private address");
+
+      await expect(
+        AiProviderService.discoverModels({ name: "x", baseUrl: "https://internal.test/v1", apiKey: "sk-1234567890" }),
+      ).rejects.toMatchObject({ statusCode: 400 });
+      expect(adminProviderTestMock.getProviderModels).not.toHaveBeenCalled();
+    });
+
+    it("throws when the upstream discovery fails", async () => {
+      adminProviderTestMock.getProviderModels.mockResolvedValue({ success: false, models: [], cached: false, error: "bad key" });
+
+      await expect(
+        AiProviderService.discoverModels({ name: "deepseek", baseUrl: "https://x.test/v1", apiKey: "sk-1234567890" }),
+      ).rejects.toMatchObject({ statusCode: 500 });
     });
   });
 });
