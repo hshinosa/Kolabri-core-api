@@ -34,6 +34,45 @@ export class PasswordResetService {
   }
 
   /**
+   * Direct reset: no mailer/OTP is available, so the caller proves nothing
+   * beyond knowing the email. Unknown emails are rejected (by product
+   * decision), existing ones get the new password immediately. Admin accounts
+   * are excluded so a guessable admin email is not an account takeover.
+   */
+  static async resetDirect(
+    email: string,
+    newPassword: string,
+  ): Promise<{ message: string }> {
+    const user = await prisma.user.findUnique({
+      where: { email },
+      select: { id: true, role: true, isActive: true, deletedAt: true },
+    });
+
+    if (!user || !user.isActive || user.deletedAt) {
+      throw ApiError.notFound("Email tidak terdaftar");
+    }
+
+    if (user.role === "admin") {
+      throw ApiError.forbidden(
+        "Akun admin tidak bisa direset mandiri. Hubungi pengelola sistem.",
+      );
+    }
+
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { password: hashedPassword },
+      select: { id: true },
+    });
+
+    await prisma.passwordResetToken.deleteMany({ where: { email } });
+    await bumpRevokedBefore(user.id);
+
+    return { message: "Password reset successful" };
+  }
+
+  /**
    * Verify reset token validity
    */
   static async verifyToken(

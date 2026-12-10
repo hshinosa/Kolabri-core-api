@@ -21,6 +21,24 @@ export class PasswordResetController {
     }
 
     /**
+     * POST /api/auth/password-reset/direct
+     * Reset password straight from email + new password (no mailer/OTP).
+     */
+    static async resetDirect(req: Request, res: Response, next: NextFunction) {
+        try {
+            const { email, newPassword } = req.body;
+            const result = await PasswordResetService.resetDirect(email, newPassword);
+
+            res.json({
+                data: result,
+                meta: { message: 'Password reset successful' },
+            });
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    /**
      * POST /api/auth/password-reset/verify
      * Verify reset token
      */

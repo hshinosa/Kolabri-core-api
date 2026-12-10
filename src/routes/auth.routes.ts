@@ -5,7 +5,7 @@ import { EmailVerificationController } from '../controllers/email-verification.c
 import { loginRateLimiter, registerRateLimiter, refreshRateLimiter, logoutRateLimiter, passwordResetLimiter, resendVerifyRateLimiter, verifyCodeRateLimiter } from '../middleware/rateLimiter.js';
 import { verifyToken } from '../middleware/auth.js';
 import { validateBody } from '../validators/validate.js';
-import { registerSchema, loginSchema } from '../validators/auth.validator.js';
+import { registerSchema, loginSchema, directPasswordResetSchema } from '../validators/auth.validator.js';
 
 const router = Router();
 
@@ -18,6 +18,7 @@ router.post('/logout', logoutRateLimiter, AuthController.logout);
 router.get('/me', verifyToken, AuthController.getProfile);
 
 router.post('/password-reset/request', ...passwordResetLimiter, PasswordResetController.requestReset);
+router.post('/password-reset/direct', ...passwordResetLimiter, validateBody(directPasswordResetSchema), PasswordResetController.resetDirect);
 router.post('/password-reset/verify', verifyCodeRateLimiter, PasswordResetController.verifyToken);
 router.post('/password-reset/reset', ...passwordResetLimiter, PasswordResetController.resetPassword);
 
