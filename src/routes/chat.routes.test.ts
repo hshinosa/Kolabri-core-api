@@ -38,6 +38,11 @@ vi.mock("../middleware/auth.js", () => ({
   },
 }));
 
+const { prismaMock } = vi.hoisted(() => ({
+  prismaMock: { sessionDiscussion: { findUnique: vi.fn() } },
+}));
+vi.mock("../config/database.js", () => ({ default: prismaMock }));
+
 import chatRoutes from "./chat.routes.js";
 import { errorHandler } from "../middleware/errorHandler.js";
 
@@ -512,6 +517,83 @@ describe("chat.routes", () => {
 
       expect(res.status).toBe(404);
       expect(chatLogMock.findById).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("GET /export", () => {
+    it("returns 400 when conversation_id is missing or not a UUID", async () => {
+      expect((await request(app).get("/api/chat/export")).status).toBe(400);
+      expect(
+        (await request(app).get("/api/chat/export?conversation_id=abc")).status,
+      ).toBe(400);
+    });
+
+    it("returns session info and non-deleted messages in chronological order", async () => {
+      prismaMock.sessionDiscussion.findUnique.mockResolvedValue({
+        name: "Diskusi Minggu 1",
+        group: { name: "Kelompok A", course: { name: "Pemrograman Web", code: "IF201" } },
+      });
+      const { sortFn, limitFn, selectFn } = chainResult([
+        {
+          _id: { toString: () => "m1" },
+          senderName: "Andi",
+          senderType: "student",
+          content: "Halo",
+          createdAt: new Date("2026-12-01T01:00:00.000Z"),
+          editedAt: null,
+        },
+        {
+          _id: { toString: () => "m2" },
+          senderName: "Kolabri AI",
+          senderType: "ai",
+          content: "Hai Andi",
+          createdAt: new Date("2026-12-01T01:00:05.000Z"),
+          editedAt: new Date("2026-12-01T01:01:00.000Z"),
+        },
+      ]);
+      chatLogMock.find.mockReturnValue({ sort: sortFn });
+
+      const res = await request(app).get(`/api/chat/export?conversation_id=${CONV_ID}`);
+
+      expect(res.status).toBe(200);
+      expect(chatLogMock.find).toHaveBeenCalledWith({
+        sessionDiscussionId: CONV_ID,
+        deletedAt: null,
+      });
+      expect(sortFn).toHaveBeenCalledWith({ createdAt: 1 });
+      expect(limitFn).toHaveBeenCalled();
+      expect(selectFn).toHaveBeenCalled();
+      expect(res.body.data.session).toEqual({
+        id: CONV_ID,
+        name: "Diskusi Minggu 1",
+        group_name: "Kelompok A",
+        course_name: "Pemrograman Web",
+        course_code: "IF201",
+      });
+      expect(res.body.data.messages).toEqual([
+        {
+          id: "m1",
+          sender_name: "Andi",
+          sender_type: "student",
+          content: "Halo",
+          created_at: "2026-12-01T01:00:00.000Z",
+          edited: false,
+        },
+        {
+          id: "m2",
+          sender_name: "Kolabri AI",
+          sender_type: "ai",
+          content: "Hai Andi",
+          created_at: "2026-12-01T01:00:05.000Z",
+          edited: true,
+        },
+      ]);
+    });
+
+    it("returns 404 when the session discussion does not exist", async () => {
+      prismaMock.sessionDiscussion.findUnique.mockResolvedValue(null);
+      const res = await request(app).get(`/api/chat/export?conversation_id=${CONV_ID}`);
+      expect(res.status).toBe(404);
     });
   });
 });
