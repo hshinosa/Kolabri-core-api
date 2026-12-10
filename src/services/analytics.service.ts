@@ -386,11 +386,17 @@ export class AnalyticsService {
                 
                 const participation = Math.min(100, messageCount * 5);
                 
-                const qualityScore = Math.round(
-                    hotPercentage * 0.35 +
-                    avgLexical * 0.25 +
-                    participation * 0.2 +
-                    balanceScore * 0.2
+                // avgLexical can exceed 100: root TTR (ai-engine, texts >50 words) isn't
+                // bounded to 0-1 like plain TTR, so the stored per-message value can overshoot
+                // after the *100 conversion upstream. Clamp the composite score here.
+                const qualityScore = Math.min(
+                    100,
+                    Math.round(
+                        hotPercentage * 0.35 +
+                        avgLexical * 0.25 +
+                        participation * 0.2 +
+                        balanceScore * 0.2
+                    ),
                 );
 
                 const engagementScore = Math.min(100, Math.round((messageCount / 10) * 0.5 + qualityScore * 0.5));

@@ -309,8 +309,12 @@ export class ChatAnalyticsService {
 
         // Calculate quality breakdown
         const hotPercentage = Math.round((hotCount / totalWithEngagement) * 100);
-        const lexicalVariety = Math.round(
-            totalLexicalVariety / totalWithEngagement
+        // Root TTR (ai-engine, texts >50 words) isn't bounded to a 0-1 ratio like plain TTR,
+        // so the stored per-message value can exceed 100 after the *100 conversion upstream.
+        // Clamp here, where it becomes a displayed percentage.
+        const lexicalVariety = Math.min(
+            100,
+            Math.round(totalLexicalVariety / totalWithEngagement),
         );
         const participation = totalMembers > 0 
             ? Math.round((participants.length / totalMembers) * 100)
@@ -332,11 +336,14 @@ export class ChatAnalyticsService {
         };
 
         // Calculate overall quality score (weighted average)
-        const qualityScore = Math.round(
-            hotPercentage * 0.35 +
-                lexicalVariety * 0.25 +
-                participation * 0.2 +
-                balanceScore * 0.2
+        const qualityScore = Math.min(
+            100,
+            Math.round(
+                hotPercentage * 0.35 +
+                    lexicalVariety * 0.25 +
+                    participation * 0.2 +
+                    balanceScore * 0.2
+            ),
         );
 
         // Collect engagement examples

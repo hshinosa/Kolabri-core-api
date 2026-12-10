@@ -446,6 +446,44 @@ describe('ChatAnalyticsService', () => {
             expect(result.qualityBreakdown.participation).toBe(0);
         });
 
+        it('clamps qualityScore and lexicalVariety to 100 even when per-message lexicalVariety overshoots (root TTR on long messages is unbounded above 1)', async () => {
+            prismaGroupFindUniqueMock.mockResolvedValue({ _count: { members: 3 } });
+            leanMock.mockResolvedValue([
+                {
+                    groupId: 'group-1',
+                    sessionDiscussionId: 'chat-1',
+                    senderName: 'Alice',
+                    senderType: 'student',
+                    content: 'A very long, richly varied analytical message.',
+                    courseId: 'course-1',
+                    senderId: 'user-1',
+                    createdAt: new Date('2026-05-03T10:00:00.000Z'),
+                    engagement: { engagementType: 'cognitive', isHigherOrder: true, lexicalVariety: 400, hotIndicators: ['analisis'], confidence: 0.9 },
+                },
+                {
+                    groupId: 'group-1',
+                    sessionDiscussionId: 'chat-1',
+                    senderName: 'Bob',
+                    senderType: 'student',
+                    content: 'Another long, richly varied analytical message.',
+                    courseId: 'course-1',
+                    senderId: 'user-2',
+                    createdAt: new Date('2026-05-03T11:00:00.000Z'),
+                    engagement: { engagementType: 'cognitive', isHigherOrder: true, lexicalVariety: 300, hotIndicators: ['evaluasi'], confidence: 0.9 },
+                },
+            ]);
+            aggregateMock.mockResolvedValue([{ _id: 'chat-1', messageCount: 2, lastActivity: new Date('2026-05-03T11:00:00.000Z') }]);
+
+            const result = await service.getGroupAnalytics('group-1');
+
+            // Unclamped this would be: lexicalVariety avg = round((400+300)/2) = 350,
+            // qualityScore = round(100*0.35 + 350*0.25 + 67*0.2 + 0*0.2) = 136 — the same
+            // kind of overshoot reported live (137/100).
+            expect(result.qualityBreakdown.lexicalVariety).toBe(100);
+            expect(result.qualityScore).toBeLessThanOrEqual(100);
+            expect(result.qualityScore).toBe(73);
+        });
+
         it('returns error response when group does not exist', async () => {
             prismaGroupFindUniqueMock.mockResolvedValue(null);
 
